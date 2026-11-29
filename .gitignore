@@ -1,5 +1,6 @@
 .venv
 .hf_cache/
+.feature_cache/
 __pycache__/
 *.pyc
 data/
