@@ -1,5 +1,6 @@
 """LightGBM baseline on the Morgan/RDKit features from models/baselines.py.
 Not trained with the epoch loop: one booster per target, early-stopped on validation."""
+from pathlib import Path
 import warnings
 
 import lightgbm as lgb
@@ -13,8 +14,7 @@ warnings.filterwarnings('ignore', message='X does not have valid feature names')
 
 class LightGBMModel:
     def __init__(self, cfg, data_dir, seed):
-        self.cfg, self.folder, self.seed = cfg, data_dir / 'features', seed
-        self.kwargs = {n: OmegaConf.to_container(cfg[n]) if n in cfg else {} for n in cfg.featurizers}
+self.cfg, self.folder, self.seed = cfg, Path('.feature_cache'), seed        self.kwargs = {n: OmegaConf.to_container(cfg[n]) if n in cfg else {} for n in cfg.featurizers}
         self.task, self.boosters = None, []
 
     def features(self, frame):

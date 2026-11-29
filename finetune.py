@@ -171,11 +171,14 @@ def main(cfg):
     config = cfg_dict(cfg)
     packages = ['torch', 'atom-jepa', 'rdkit', 'numpy', 'pandas', 'scikit-learn', 'hydra-core',
                 'descriptastorus', 'lightgbm']
+    split_names = ['train', 'val']
+    if cfg.evaluate_test:
+        split_names.append('test')
     config.update(targets=targets, output_dir=str(out),
                   versions={k: importlib.metadata.version(k) for k in packages},
                   preparation=json.loads((data / 'manifest.json').read_text()),
                   split_sha256={name: hashlib.sha256((data / task / f'{name}.csv').read_bytes()).hexdigest()
-                                for name in ['train', 'val', 'test']})
+                                for name in split_names})
     (out / 'config.json').write_text(json.dumps(config, indent=2))
     frame[['Molecule_Name', 'key', 'split']].to_csv(out / 'split.csv', index=False)
     # Sanity baseline fitted on training labels only.
@@ -193,6 +196,8 @@ def main(cfg):
     vp = val[['SMILES', 'Molecule_Name']].copy()
     vp[targets] = validation_predictions
     vp.to_csv(out / 'validation_predictions.csv', index=False)
+    if not cfg.evaluate_test:
+        return
     # Only now load and evaluate the held-out labelled test split.
     test = pd.read_csv(data / task / 'test.csv')
     if not len(test):

@@ -59,6 +59,8 @@ bsub -env "MODEL=atom_jepa, OVERRIDES=readout=linear train.epochs=10" < finetune
 
 `MODEL` is `atom_jepa`, `morgan_mlp`, `rdkit_mlp`, `morgan_rdkit_mlp` or `morgan_rdkit_lgbm`. `TASK` is `regression` or `classification`. `OVERRIDES` takes any Hydra settings, separated by spaces. Check jobs with `bjobs`.
 
+Export `CYP_DATA_DIR` to the shared path and pass it explicitly with `bsub -env`
+
 ## Tasks and results
 
 There are two separate datasets from the [challenge data](https://huggingface.co/datasets/openadmet/cyp-challenge-train-test), one per task:
@@ -67,6 +69,7 @@ There are two separate datasets from the [challenge data](https://huggingface.co
 - **Classification** (`cyp-challenge-TRAIN_TDI.csv`): time-dependent inhibition (TDI) for CYP2D6 and CYP3A4. Leaderboard score: MCC, averaged over the two enzymes (higher is better).
 
 Many molecules appear in both datasets; they are always in the same split for both tasks, so you can safely combine the tasks. Missing labels are ignored in the loss. Each run is saved in `runs/<task>/<model>/<timestamp>/` with the validation history, the best checkpoint, `test_metrics.json` and `test_predictions.csv`. Use the same splits for every model, choose settings on validation, and use the test split only for the final comparison.
+Runs save validation reults by default, and write test outputs only with `evaluate_test=true`. 
 
 ## Leaderboard
 
