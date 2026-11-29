@@ -17,4 +17,4 @@ export MKL_NUM_THREADS=1
 
 # Download labelled training tables, generate conformers, and split train/val/test.
 # Rerunning reuses existing conformer files.
-python -u prepare_data.py --out data --workers 8 --seed 42
+python -u prepare_data.py --out "${CYP_DATA_DIR:-data}" --workers 8 --seed 42
