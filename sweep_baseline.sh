@@ -17,9 +17,9 @@ export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
 for task in regression classification; do 
     sweep_dir="runs/sweeps/$task/$LSB_JOBID"
 
-    python -u finetunne.py --multirun \
+python -u finetune.py --multirun \
         model=morgan_rdkit_mlp "task=$task" data=data seed=42 \
-        evaluate_test_false readout.hidden_dim=512 train.epochs=100 \
+        evaluate_test=false readout.hidden_dim=512 train.epochs=100 \
         model.readout_lr=3e-4,1e-3 \
         train.weight_decay=1e-4,1e-3 \
         train.batch_size=32,64 \
@@ -52,7 +52,7 @@ if len(trials) != 8:
     raise RuntimeError(f"No trials found in {root}")
 
 trials.sort(key=lambda t: t["score"], reverse=(task == "classification"))
-summary = {"task": task, "metric": metric, "best": trials[0], "ranked_trails": trials}
+summary = {"task": task, "metric": metric, "best": trials[0], "ranked_trials": trials}
 (root / "sweep_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 print(f"Best {task} trial: {trials[0]}")
 
