@@ -82,7 +82,7 @@ class Features(Dataset):
 class FeatureModel(nn.Module):
     def __init__(self, cfg, readout, n_targets, data_dir, device):
         super().__init__()
-        self.cfg, self.folder = cfg, data_dir / 'features'
+        self.cfg, self.folder = cfg, Path('.feature_cache')
         self.kwargs = {n: OmegaConf.to_container(cfg[n]) if n in cfg else {} for n in cfg.featurizers}
         in_dim = sum(len(FEATURIZERS[n]('C', **self.kwargs[n])) for n in cfg.featurizers)
         self.readout = build_readout(readout, in_dim, n_targets).to(device)

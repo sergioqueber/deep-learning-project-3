@@ -7,9 +7,10 @@ defaults:
   - model: atom_jepa
 
 task: regression        # regression | classification
-data: data              # Output folder of prepare_data.py
+data: ${oc.env:CYP_DATA_DIR,data}
 seed: 42
 device: cuda
+evaluate_test: false
 
 hydra:
   run:
