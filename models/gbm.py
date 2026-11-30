@@ -14,7 +14,8 @@ warnings.filterwarnings('ignore', message='X does not have valid feature names')
 
 class LightGBMModel:
     def __init__(self, cfg, data_dir, seed):
-self.cfg, self.folder, self.seed = cfg, Path('.feature_cache'), seed        self.kwargs = {n: OmegaConf.to_container(cfg[n]) if n in cfg else {} for n in cfg.featurizers}
+        self.cfg, self.folder, self.seed = cfg, Path('.feature_cache'), seed
+        self.kwargs = {n: OmegaConf.to_container(cfg[n]) if n in cfg else {} for n in cfg.featurizers}
         self.task, self.boosters = None, []
 
     def features(self, frame):
