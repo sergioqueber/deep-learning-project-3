@@ -1,3 +1,14 @@
+#!/bin/bash
+#BSUB -q gpuv100
+#BSUB -J cyp_baseline_sweep
+#BSUB -n 4
+#BSUB -R "span[hosts=1]"
+#BSUB -R "rusage[mem=8GB]"
+#BSUB -gpu "num=1:mode=exclusive_process"
+#BSUB -W 01:00
+#BSUB -o outputs/cyp_%J.out
+#BSUB -e outputs/cyp_%J.err
+
 set -euo pipefail
 cd "${LS_SUBCWD:?Submit from repo folder}"
 source .venv/bin/activate
