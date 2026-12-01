@@ -95,9 +95,36 @@ def train_torch(cfg, train, val, targets, task, data, out):
     batch_size = cfg.train.batch_size
     train_loader = model.loader(train, targets, batch_size, shuffle=True)
     val_loader = model.loader(val, targets, batch_size)
-    optimizer = torch.optim.AdamW(model.param_groups(), weight_decay=cfg.train.weight_decay)
+    freeze_epochs = cfg.model.get("freeze_epochs", 0)
+
+    if freeze_epochs < 0 or freeze_epochs >= cfg.train.epochs:
+        raise ValueError("freeze_epochs must be between 0 and train.epochs - 1")
+
+    if freeze_epochs > 0 and cfg.model.get("freeze_encoder", False):
+        raise ValueError("Cannot combine permanent freezing with two-stage fine-tuning")
+
+    optimizer = torch.optim.AdamW(
+        model.param_groups(),
+        weight_decay=cfg.train.weight_decay
+    )
+    
     best = float('inf')
+
     for epoch in range(1, cfg.train.epochs + 1):
+
+        # Transition from frozen encoder to full fine-tuning.
+        if cfg.model.type == "atom_jepa" and freeze_epochs > 0:
+            if epoch == freeze_epochs + 1:
+                model.set_encoder_frozen(False)
+
+                optimizer.add_param_group({
+                    "params": list(model.encoder.parameters()),
+                    "lr": cfg.model.encoder_lr
+                })
+
+                print(f"Epoch {epoch}: Encoder unfrozen")
+                print(f"Optimizer parameter groups: {len(optimizer.param_groups)}")
+
         model.train()
         loss_sum, observed = 0., 0
         for batch in train_loader:
