@@ -5,6 +5,7 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 from atom_jepa import AtomJEPA
 from models.readouts import build_readout
+from models.regularization import L2SP
 
 
 class Conformers(Dataset):
@@ -28,6 +29,14 @@ class AtomJEPAModel(nn.Module):
         self.cfg, self.folder = cfg, data_dir / 'conformers'
         self.encoder = AtomJEPA.from_pretrained(cfg.checkpoint, device=device,
                                                 precision=cfg.precision, cuequivariance=False)
+        self.l2sp_lambda = float(cfg.get("l2sp_lambda", 0.0))
+        if not np.isfinite(self.l2sp_lambda) or self.l2sp_lambda < 0:
+            raise ValueError("l2sp_lambda must be finite and non-negative")
+        self.l2sp = (
+            L2SP(self.encoder)
+            if self.l2sp_lambda > 0
+            else None
+        )
         self.encoder_frozen = (
             cfg.freeze_encoder or cfg.get("freeze_epochs", 0) > 0
         )
@@ -78,6 +87,16 @@ class AtomJEPAModel(nn.Module):
             })
 
         return groups
+    
+    def regularization_loss(self):
+        if self.l2sp is None or self.encoder_frozen:
+            return torch.zeros(
+                (),
+                device=self.device,
+                dtype=torch.float32
+            )
+
+        return self.l2sp_lambda * self.l2sp.penalty(self.encoder)
 
     def forward(self, batch):
         return self.readout(self.encoder(batch))  # Differentiable forward; do NOT use encoder.embed().

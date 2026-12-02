@@ -126,28 +126,64 @@ def train_torch(cfg, train, val, targets, task, data, out):
                 print(f"Optimizer parameter groups: {len(optimizer.param_groups)}")
 
         model.train()
-        loss_sum, observed = 0., 0
+        loss_sum = 0.
+        prediction_loss_sum = 0.
+        regularization_loss_sum = 0.
+        observed = 0        
         for batch in train_loader:
             y = batch['y'].to(model.device)
-            loss = masked_loss(model(batch).float(), y, task, mean, std)
-            if loss is None:
+
+            # Original prediction loss
+            prediction_loss = masked_loss(
+                model(batch).float(), y, task, mean, std
+            )
+
+            if prediction_loss is None:
                 continue
+
+            # Optional regularization loss
+            if hasattr(model, "regularization_loss"):
+                regularization_loss = model.regularization_loss()
+            else:
+                regularization_loss = prediction_loss.new_zeros(())
+
+            # Total training objective
+            loss = prediction_loss + regularization_loss
+
             if not torch.isfinite(loss):
                 raise RuntimeError('Nonfinite training loss')
+
             optimizer.zero_grad(set_to_none=True)
+
             loss.backward()
-            nn.utils.clip_grad_norm_([p for g in optimizer.param_groups for p in g['params']],
-                                     cfg.train.grad_clip)
+
+            nn.utils.clip_grad_norm_(
+                [p for g in optimizer.param_groups for p in g['params']],
+                cfg.train.grad_clip
+            )
+
             optimizer.step()
+
+            # Track individual loss components
             n = int(torch.isfinite(y).sum())
+
             loss_sum += loss.item() * n
+            prediction_loss_sum += prediction_loss.item() * n
+            regularization_loss_sum += regularization_loss.item() * n
+
             observed += n
         score = metrics(val, predict(model, val_loader, task, mean, std), targets, task)
         primary = score['macro_ST-RAE' if task == 'regression' else 'macro_MCC']
         if primary is None:
             raise ValueError('Validation metric undefined; check endpoint coverage and split')
         selection = primary if task == 'regression' else -primary
-        record = {'epoch': epoch, 'train_loss': loss_sum / observed, **score}
+        record = {
+            'epoch': epoch,
+            'train_loss': loss_sum / observed,
+            'prediction_loss': prediction_loss_sum / observed,
+            'regularization_loss': regularization_loss_sum / observed,
+            **score
+        }
         with (out / 'history.jsonl').open('a') as f:
             f.write(json.dumps(record) + '\n')
         print(json.dumps(record), flush=True)
