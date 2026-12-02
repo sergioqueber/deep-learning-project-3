@@ -1,6 +1,4 @@
 
-"""Pretrained ChemBERTa encoder with a molecular prediction head."""
-
 import numpy as np
 import torch
 from torch import nn
@@ -11,7 +9,7 @@ from models.readouts import build_readout
 
 
 class SMILESDataset(Dataset):
-    """Dataset containing molecular SMILES strings and target labels."""
+    """Dataset containing the molecular SMILES strings and target labels"""
 
     def __init__(self, frame, targets):
         self.smiles = frame["canonical_smiles"].tolist()
@@ -30,31 +28,27 @@ class SMILESDataset(Dataset):
 
 
 class ChemBERTaModel(nn.Module):
-    """ChemBERTa encoder followed by a configurable readout head."""
+    """The ChemBERTa encoder followed by a configurable readout head."""
 
     def __init__(self, cfg, readout, n_targets, data_dir, device):
         super().__init__()
 
         self.cfg = cfg
 
-        # Load the pretrained tokenizer.
         self.tokenizer = AutoTokenizer.from_pretrained(
             cfg.checkpoint
         )
 
-        # Load the pretrained molecular encoder.
         self.encoder = AutoModel.from_pretrained(
             cfg.checkpoint,
             add_pooling_layer=False
         ).to(device)
 
-        # Freeze or unfreeze the pretrained encoder.
         self.encoder.requires_grad_(not cfg.freeze_encoder)
 
-        # Determine the size of the molecular embeddings.
         embedding_dim = self.encoder.config.hidden_size
 
-        # Build the prediction head using the shared implementation.
+        # build the prediction head using the shared implementation
         self.readout = build_readout(
             readout,
             embedding_dim,
@@ -71,14 +65,14 @@ class ChemBERTaModel(nn.Module):
     def train(self, mode=True):
         super().train(mode)
 
-        # Disable encoder dropout when the encoder is frozen.
+        # disable encoder dropout when the encoder is frozen
         if self.cfg.freeze_encoder:
             self.encoder.eval()
 
         return self
 
     def fit_preprocessing(self, train):
-        # The pretrained tokenizer does not require fitting.
+        # the pretrained tokenizer does not require fitting
         pass
 
     def collate(self, samples):
@@ -135,7 +129,7 @@ class ChemBERTaModel(nn.Module):
         input_ids = batch["input_ids"].to(self.device)
         attention_mask = batch["attention_mask"].to(self.device)
 
-        # Generate contextual token embeddings.
+        # generate contextual token embeddings
         with torch.set_grad_enabled(
             torch.is_grad_enabled() and not self.cfg.freeze_encoder
         ):
@@ -146,7 +140,7 @@ class ChemBERTaModel(nn.Module):
 
             token_embeddings = outputs.last_hidden_state
 
-            # Masked mean pooling: exclude padding tokens.
+            # masked mean pooling: exclude padding tokens
             mask = attention_mask.unsqueeze(-1).to(
                 token_embeddings.dtype
             )
@@ -156,5 +150,5 @@ class ChemBERTaModel(nn.Module):
                 / mask.sum(dim=1).clamp(min=1.0)
             )
 
-        # Convert molecular embeddings into predictions.
+        # noew we convert molecular embeddings into predictions
         return self.readout(embeddings)
