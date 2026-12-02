@@ -12,6 +12,7 @@ model:
   freeze_epochs: 0
   encoder_lr: 1.0e-5
   readout_lr: 1.0e-3
+  l2sp_lambda: 0.0
 
 train:
   epochs: 20
