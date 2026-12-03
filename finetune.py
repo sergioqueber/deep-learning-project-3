@@ -170,7 +170,7 @@ def main(cfg):
                 raise ValueError(f'{t} needs both classes in train and validation; revise split')
     config = cfg_dict(cfg)
     packages = ['torch', 'atom-jepa', 'rdkit', 'numpy', 'pandas', 'scikit-learn', 'hydra-core',
-                'descriptastorus', 'lightgbm']
+                'descriptastorus', 'lightgbm', 'transformers']
     split_names = ['train', 'val']
     if cfg.evaluate_test:
         split_names.append('test')
