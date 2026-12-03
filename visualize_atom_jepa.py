@@ -114,7 +114,7 @@ def main():
             labels = [x+' '+r['run'] if labels.count(x)>1 else x for x,r in zip(labels,group)]
             bars(group,labels,out,f'{task}_{name}_comparison',f'Atom-JEPA: {task} — {name}',ylabel,higher)
             curves(group,metric,out,f'{task}_{name}_validation',ylabel,labels)
-            # Old runs log prediction-only loss under train_loss; new runs log it separately.
+
             for r in group:
                 for h in r.get('history.jsonl',[]):
                     if 'prediction_loss' not in h and r['sp']==0: h['prediction_loss']=h.get('train_loss')
