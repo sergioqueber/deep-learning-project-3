@@ -5,6 +5,7 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 from atom_jepa import AtomJEPA
 from models.readouts import build_readout
+from models.regularization import L2SP
 
 
 class Conformers(Dataset):
@@ -28,17 +29,39 @@ class AtomJEPAModel(nn.Module):
         self.cfg, self.folder = cfg, data_dir / 'conformers'
         self.encoder = AtomJEPA.from_pretrained(cfg.checkpoint, device=device,
                                                 precision=cfg.precision, cuequivariance=False)
-        self.encoder.set_grad_checkpointing(not cfg.freeze_encoder)
-        self.encoder.requires_grad_(not cfg.freeze_encoder)
+        self.l2sp_lambda = float(cfg.get("l2sp_lambda", 0.0))
+        if not np.isfinite(self.l2sp_lambda) or self.l2sp_lambda < 0:
+            raise ValueError("l2sp_lambda must be finite and non-negative")
+        self.l2sp = (
+            L2SP(self.encoder)
+            if self.l2sp_lambda > 0
+            else None
+        )
+        self.encoder_frozen = (
+            cfg.freeze_encoder or cfg.get("freeze_epochs", 0) > 0
+        )
+        self.set_encoder_frozen(self.encoder_frozen)
         self.readout = build_readout(readout, self.encoder.embedding_dim, n_targets).to(self.encoder.device)
 
+    def set_encoder_frozen(self, frozen):
+        self.encoder_frozen = frozen
+
+        self.encoder.requires_grad_(not frozen)
+        self.encoder.set_grad_checkpointing(not frozen)
+
+        if frozen:
+            self.encoder.eval()
+        else:
+            self.encoder.train(self.training)
+
+        
     @property
     def device(self):
         return self.encoder.device
 
     def train(self, mode=True):
         super().train(mode)
-        if self.cfg.freeze_encoder:
+        if self.encoder_frozen:
             self.encoder.eval()
         return self
 
@@ -50,10 +73,30 @@ class AtomJEPAModel(nn.Module):
                           shuffle=shuffle, collate_fn=self.encoder.collate, num_workers=0)
 
     def param_groups(self):
-        groups = [{'params': list(self.readout.parameters()), 'lr': self.cfg.readout_lr}]
-        if not self.cfg.freeze_encoder:
-            groups.append({'params': list(self.encoder.parameters()), 'lr': self.cfg.encoder_lr})
+        groups = [
+            {
+                'params': list(self.readout.parameters()),
+                'lr': self.cfg.readout_lr
+            }
+        ]
+
+        if not self.encoder_frozen:
+            groups.append({
+                'params': list(self.encoder.parameters()),
+                'lr': self.cfg.encoder_lr
+            })
+
         return groups
+    
+    def regularization_loss(self):
+        if self.l2sp is None or self.encoder_frozen:
+            return torch.zeros(
+                (),
+                device=self.device,
+                dtype=torch.float32
+            )
+
+        return self.l2sp_lambda * self.l2sp.penalty(self.encoder)
 
     def forward(self, batch):
         return self.readout(self.encoder(batch))  # Differentiable forward; do NOT use encoder.embed().

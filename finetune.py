@@ -95,32 +95,95 @@ def train_torch(cfg, train, val, targets, task, data, out):
     batch_size = cfg.train.batch_size
     train_loader = model.loader(train, targets, batch_size, shuffle=True)
     val_loader = model.loader(val, targets, batch_size)
-    optimizer = torch.optim.AdamW(model.param_groups(), weight_decay=cfg.train.weight_decay)
+    freeze_epochs = cfg.model.get("freeze_epochs", 0)
+
+    if freeze_epochs < 0 or freeze_epochs >= cfg.train.epochs:
+        raise ValueError("freeze_epochs must be between 0 and train.epochs - 1")
+
+    if freeze_epochs > 0 and cfg.model.get("freeze_encoder", False):
+        raise ValueError("Cannot combine permanent freezing with two-stage fine-tuning")
+
+    optimizer = torch.optim.AdamW(
+        model.param_groups(),
+        weight_decay=cfg.train.weight_decay
+    )
+    
     best = float('inf')
+
     for epoch in range(1, cfg.train.epochs + 1):
+
+        # Transition from frozen encoder to full fine-tuning.
+        if cfg.model.type == "atom_jepa" and freeze_epochs > 0:
+            if epoch == freeze_epochs + 1:
+                model.set_encoder_frozen(False)
+
+                optimizer.add_param_group({
+                    "params": list(model.encoder.parameters()),
+                    "lr": cfg.model.encoder_lr
+                })
+
+                print(f"Epoch {epoch}: Encoder unfrozen")
+                print(f"Optimizer parameter groups: {len(optimizer.param_groups)}")
+
         model.train()
-        loss_sum, observed = 0., 0
+        loss_sum = 0.
+        prediction_loss_sum = 0.
+        regularization_loss_sum = 0.
+        observed = 0        
         for batch in train_loader:
             y = batch['y'].to(model.device)
-            loss = masked_loss(model(batch).float(), y, task, mean, std)
-            if loss is None:
+
+            # Original prediction loss
+            prediction_loss = masked_loss(
+                model(batch).float(), y, task, mean, std
+            )
+
+            if prediction_loss is None:
                 continue
+
+            # Optional regularization loss
+            if hasattr(model, "regularization_loss"):
+                regularization_loss = model.regularization_loss()
+            else:
+                regularization_loss = prediction_loss.new_zeros(())
+
+            # Total training objective
+            loss = prediction_loss + regularization_loss
+
             if not torch.isfinite(loss):
                 raise RuntimeError('Nonfinite training loss')
+
             optimizer.zero_grad(set_to_none=True)
+
             loss.backward()
-            nn.utils.clip_grad_norm_([p for g in optimizer.param_groups for p in g['params']],
-                                     cfg.train.grad_clip)
+
+            nn.utils.clip_grad_norm_(
+                [p for g in optimizer.param_groups for p in g['params']],
+                cfg.train.grad_clip
+            )
+
             optimizer.step()
+
+            # Track individual loss components
             n = int(torch.isfinite(y).sum())
+
             loss_sum += loss.item() * n
+            prediction_loss_sum += prediction_loss.item() * n
+            regularization_loss_sum += regularization_loss.item() * n
+
             observed += n
         score = metrics(val, predict(model, val_loader, task, mean, std), targets, task)
         primary = score['macro_ST-RAE' if task == 'regression' else 'macro_MCC']
         if primary is None:
             raise ValueError('Validation metric undefined; check endpoint coverage and split')
         selection = primary if task == 'regression' else -primary
-        record = {'epoch': epoch, 'train_loss': loss_sum / observed, **score}
+        record = {
+            'epoch': epoch,
+            'train_loss': loss_sum / observed,
+            'prediction_loss': prediction_loss_sum / observed,
+            'regularization_loss': regularization_loss_sum / observed,
+            **score
+        }
         with (out / 'history.jsonl').open('a') as f:
             f.write(json.dumps(record) + '\n')
         print(json.dumps(record), flush=True)
